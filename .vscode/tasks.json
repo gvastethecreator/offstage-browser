@@ -1,0 +1,16 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Check whitespace",
+      "type": "process",
+      "command": "git",
+      "args": [
+        "diff",
+        "--check",
+        "HEAD"
+      ],
+      "problemMatcher": []
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Offstage Browser"
+  short_description: "Check pages without interrupting a shared desktop"
+  default_prompt: "Use $offstage-browser to verify the requested page while preserving my tabs and desktop."
+policy:
+  allow_implicit_invocation: true

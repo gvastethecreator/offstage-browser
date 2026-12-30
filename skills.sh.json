@@ -1,0 +1,12 @@
+{
+  "$schema": "https://skills.sh/schemas/skills.sh.schema.json",
+  "groupings": [
+    {
+      "title": "Browser testing",
+      "description": "Browser checks on a shared computer.",
+      "skills": [
+        "offstage-browser"
+      ]
+    }
+  ]
+}

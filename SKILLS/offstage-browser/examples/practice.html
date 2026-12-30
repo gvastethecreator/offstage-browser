@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Practice room</title>
+<button id="game">Start</button>
+<output>Ready</output>
+<script>
+  const button = document.querySelector('button')
+  document.addEventListener('pointerlockchange', () => {
+    document.querySelector('output').value = document.pointerLockElement ? 'Playing' : 'Paused'
+  })
+  button.onclick = () => {
+    if (!window.__simulatedPointerLock || window.__simulatedPointerLock !== button.requestPointerLock) {
+      throw Error('Open this fixture with the guarded example.')
+    }
+    return button.requestPointerLock()
+  }
+</script>
+</html>
