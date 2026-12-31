@@ -1,4 +1,5 @@
 """Run a noninteractive test executable on a unique Windows desktop."""
+import ast
 import ctypes as ct
 from ctypes import wintypes as win
 from contextlib import ExitStack, contextmanager
@@ -70,14 +71,50 @@ def check_browser(exe, args):
         raise SystemExit("Full Chrome or Chromium is disabled for tests. Use Playwright's "
                          "bundled headless shell for compatible tests. Stop if full Chrome is required.")
 
-    def check_text(text):
+    def check_text(text, python=False):
+        guarded = False
+        path_option = None
+        if python:
+            try:
+                tree = ast.parse(text)
+                normalized = ast.unparse(tree)
+            except (ValueError, SyntaxError, RecursionError):
+                pass  # Keep conservative text checks for incomplete scripts.
+            else:
+                # Ignore comments. Require direct imports and calls, not a guard in a string.
+                text = normalized
+                nodes = list(ast.walk(tree))
+                helpers = {n.func.id for n in nodes if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
+                imports = {a.name for n in nodes if isinstance(n, ast.ImportFrom)
+                           and n.module == "guarded_context" for a in n.names if not a.asname}
+                guarded = {"require_private_desktop", "guarded_context", "verify_simulation"} <= (helpers & imports)
+                # Reading the property is harmless. Check values passed as launch options.
+                # A local named executable_path can also hold a diagnostic value.
+                # Keep aliases under scrutiny when the script sets an option or builds a config.
+                path_option = any(
+                    (isinstance(n, ast.keyword) and n.arg in ("executable_path", None))
+                    or (isinstance(n, ast.Constant) and n.value == "executable_path")
+                    or (isinstance(n, ast.Attribute) and n.attr == "executable_path"
+                        and isinstance(n.ctx, ast.Store))
+                    for n in nodes
+                )
+                for node in nodes:
+                    if isinstance(node, ast.keyword) and node.arg in ("channel", "executable_path"):
+                        if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                            if full_chrome(node.value.value) or CHROME.fullmatch(os.path.basename(node.value.value)):
+                                reject()
+                        if any(isinstance(n, ast.Attribute) and n.attr == "executable_path"
+                               for n in ast.walk(node.value)):
+                            reject()
+
         # Direct test runners only. A page may also request lock inside an imported game.
         if re.search(r"\b(?:pointerLockElement|requestPointerLock|requestFullscreen)\b", text) and (
                 re.search(r"\b(?:connectOverCDP|connect_over_cdp)\s*\(", text)
                 or (re.search(r"\b(?:launch|launchPersistentContext|launch_persistent_context)\s*\(", text)
                     and re.search(r"\.(?:evaluate|click|goto)\s*\(", text)
-                    and not re.search(r"\bguardedContext\s*\(", text))):
-            raise SystemExit("Unsafe input test. Use guardedContext() from scripts/guarded-context.mjs "
+                    and not (guarded if python else re.search(r"\bguardedContext\s*\(", text)))):
+            raise SystemExit("Unsafe input test. Use guardedContext() (Node) or guarded_context() with "
+                             "require_private_desktop() and verify_simulation() (Python) "
                              "on an owned Headless Shell before navigation. Run: python -I -B "
                              f'"{Path(__file__).absolute()}" node.exe test.mjs. Never attach for this test.')
         if any(full_chrome(m[1]) for m in CHOICE.finditer(text)):
@@ -86,7 +123,11 @@ def check_browser(exe, args):
                 and re.search(r"\bBun\.spawn(?:Sync)?\s*\(", text)):
             raise SystemExit("This CDP runner can start full Chrome and attach to another desktop. "
                              "Use a private Playwright Headless Shell and a page owned by this run.")
-        if re.search(r"\bexecutable_?path\b", text, re.I) and (
+        # Include property assignments and JS shorthand options, exclude property reads.
+        option = r"""\bexecutable_?path["'\x60]?\s*[:=](?!=)|(?<![\w.])executablePath\s*[,}]"""
+        if path_option is None:
+            path_option = re.search(option, text, re.I)
+        if path_option and (
             FULL_PATH.search(text) or re.search(r"\bchromium\.executable_?path\b", text, re.I)
         ):
             reject()
@@ -94,7 +135,7 @@ def check_browser(exe, args):
     def inspect(path):
         with open(path, "rb") as source:
             text = source.read(1024 * 1024).decode("utf-8", errors="replace")
-        check_text(text)
+        check_text(text, str(path).lower().endswith((".py", ".pyw")))
         return text
 
     if CHROME.fullmatch(os.path.basename(exe)):
@@ -109,7 +150,7 @@ def check_browser(exe, args):
             if (flag.lower() != "--browser" or value.lower() != "chromium") and full_chrome(value):
                 reject()
         if not arg.lower().endswith(SCRIPTS) or not os.path.isfile(arg):
-            check_text(arg)
+            check_text(arg, i > 0 and args[i - 1] == "-c" and os.path.basename(exe).lower().startswith("python"))
             continue
         text = inspect(arg)
         if arg.lower().endswith((".py", ".pyw")):

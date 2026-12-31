@@ -26,6 +26,27 @@ The helper installs a [document initialization script](https://playwright.dev/do
 
 This checks application state. It cannot establish native relative motion, capture, user activation, permissions or fullscreen behavior. Restrict it to trusted fixtures. Use a separate OS session for native confinement. For ordinary drag checks on an isolated page pair `mouse.down()` with `mouse.up()` in `finally`. Stop on focus loss or confinement. Never reset the system cursor globally.
 
+### Python on Windows
+
+For synchronous Playwright, add the installed skill's absolute scripts directory to the runner's import path. Use these imports directly. Set the same verified shell variable and queue the script with `python -I -B $private python.exe -B .\test.py`. An arbitrary init script cannot prove desktop ownership.
+
+```python
+from guarded_context import require_private_desktop, guarded_context, verify_simulation
+
+require_private_desktop()
+browser = playwright.chromium.launch(headless=True, args=["--enable-gpu", "--mute-audio"])
+try:
+    context = guarded_context(browser)
+    page = context.new_page()
+    page.goto(url)
+    verify_simulation(page)
+    page.get_by_role("button", name="Start").click()
+finally:
+    browser.close()
+```
+
+Reading Chromium's executable path does not identify the process the headless launch actually starts. Leave launch overrides unset. The guard checks the running PID against the verified shell. Repeat `verify_simulation(frame)` before resume and each subsequent input.
+
 ## Screen and page size
 
 Size the CSS viewport on a new context. Keep screen emulation, motion preference and device scale explicit when relevant. The launcher supplies primary monitor pixels as `BROWSER_USE_SCREEN_WIDTH` and `BROWSER_USE_SCREEN_HEIGHT` for window hints. Preserve shared windows unchanged.

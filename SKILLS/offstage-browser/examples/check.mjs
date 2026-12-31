@@ -25,7 +25,14 @@ export async function check(browser) {
 
 if (process.argv[1] && pathToFileURL(realpathSync(process.argv[1])).href === import.meta.url) {
   requirePrivateDesktop()
-  const { chromium } = createRequire(resolve('package.json'))('playwright')
+  const project = createRequire(resolve('package.json'))
+  let driver
+  try {
+    driver = project.resolve('playwright')
+  } catch (cause) {
+    throw new Error('Run from a project with Playwright installed and its matching Headless Shell.', { cause })
+  }
+  const { chromium } = project(driver)
   const browser = await chromium.launch({ headless: true, args: ['--enable-gpu', '--mute-audio'] })
   try {
     await check(browser)
